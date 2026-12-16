@@ -137,18 +137,21 @@ regenerate them if the logo changes.
 
 Appearance (Light, Dark, Match my device) and text size (Small, Default, Large, Larger) are set in **Settings**. Colours are theme tokens in `src/style.css`; the dark theme uses a black ground with Oat lines, Butter headings and Olive for your own messages. All sizes are in `rem`, so text size scales everything. Both are saved in the browser.
 
-## Launch checklist
+## Status and checklist
 
-- [ ] Fill in `operator`, `contactEmail` and `jurisdiction` in `apps/frontend/src/config.js`
-      (they appear on the privacy and terms pages). Have both pages reviewed before launch.
-- [ ] Connect a custom domain (DNS record + HTTPS certificate, done at deploy time)
-- [ ] Set `APP_URL` to the real address and `COOKIE_SECURE=true` once HTTPS is on
-- [ ] Add the real address to **Authorized JavaScript origins** in Google Cloud, and publish the app under **Audience**
+This is a portfolio project. It runs locally with Docker Compose and is not published as a
+public website.
+
 - [x] Favicon (`favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `site.webmanifest`)
-- [ ] Confirm the licence for the mascot illustrations allows use as a logo
 - [x] No "made with AI" tag anywhere in the app
 - [x] Privacy policy page at `/privacy`
 - [x] Terms and conditions page at `/terms`
+- [x] Operator name and contact email filled in (`apps/frontend/src/config.js`)
+
+If it is ever published, these would also be needed: a domain with HTTPS, `APP_URL` set to the
+real address and `COOKIE_SECURE=true`, the real address added to **Authorized JavaScript origins**
+in Google Cloud with the app published under **Audience**, a legal review of the privacy and
+terms pages, and a licence for the mascot illustration.
 
 ## Roadmap
 
