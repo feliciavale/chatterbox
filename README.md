@@ -3,6 +3,22 @@
 A small real-time chat app built to show DevOps practice: containers, horizontal scaling,
 CI/CD, IaC, Kubernetes and observability. Every tool used is free and open source.
 
+## Screenshots
+
+![A box's #general channel with messages from three members, the box list on the left and an unread badge on another channel](docs/screenshots/chat-light.png)
+
+| | |
+|---|---|
+| ![The same channel in dark mode](docs/screenshots/chat-dark.png) | ![Box settings, Invite tab: searching for a person by display name to send them an invite](docs/screenshots/invite-people.png) |
+| Dark mode | Inviting someone by display name |
+| ![An invite card in a private chat with Join box and Decline buttons](docs/screenshots/invite-card.png) | ![Box settings, Members tab with role controls](docs/screenshots/box-settings.png) |
+| The invite card the other person sees | Members and roles |
+| ![Sign-in page with a Continue with Google button](docs/screenshots/sign-in.png) | <img src="docs/screenshots/mobile.png" alt="The chat on a phone-sized screen" width="260"> |
+| Sign-in (Google accounts only) | Phone layout |
+
+The screenshots use demo accounts. To take new ones, run the app and replace the files in
+`docs/screenshots/`.
+
 ## Stack
 
 | Part | Tool |
@@ -18,8 +34,10 @@ CI/CD, IaC, Kubernetes and observability. Every tool used is free and open sourc
 ## Features
 
 - **Boxes:** groups anyone can create. Each box has channels (topics), starting with `#general`.
-- **Invite links:** the only way into a box. Owners and admins can make a new link that expires
-  after 1 or 7 days or allows 1, 10 or 50 uses; making a new link stops the old one.
+- **Invites:** owners and admins can share an invite link, or invite people directly by display
+  name. A direct invite arrives as a card in a private chat, and the person joins only by pressing
+  Join box. Links can expire after 1 or 7 days or allow 1, 10 or 50 uses; making a new link stops
+  the old one.
 - **Roles:** owner (everything, including roles and deleting the box), admins (details, channels,
   invite links, removing members) and members. The owner can hand ownership to someone else.
 - **Private chats:** one-to-one, with anyone, found by display name.
