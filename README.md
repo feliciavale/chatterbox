@@ -116,11 +116,17 @@ docker compose stop <one chat-api container>   # clients auto-reconnect to the o
 Images are only built after the other jobs pass. On pushes to `main` they are published to
 GitHub Container Registry as `ghcr.io/feliciavale/chatterbox-chat-api` and
 `ghcr.io/feliciavale/chatterbox-frontend`, tagged `latest` and with the commit (`sha-...`).
-Dependabot (`.github/dependabot.yml`) opens weekly pull requests for updates to packages,
-base images and actions, and each one goes through the same pipeline.
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests for minor and patch updates
+to packages, base images and actions, and each one goes through the same pipeline. Major
+versions (and new Node.js major versions) are upgraded by hand, because they need code changes.
 
-Hardening in the images: both run as a non-root user, the API image has npm removed after
-installing, and both have health checks.
+Hardening in the images:
+
+- Both run as a non-root user and have health checks.
+- Both update every Alpine package at build time, so a rebuild picks up new security fixes
+  without waiting for an upstream image to be republished.
+- The frontend serves files with nginx from Alpine's own package repository.
+- The API image has npm, yarn and corepack removed after installing.
 
 ### Run the checks locally
 

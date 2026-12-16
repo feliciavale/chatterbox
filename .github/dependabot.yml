@@ -1,5 +1,7 @@
 # Dependabot opens pull requests when dependencies have updates or security fixes.
 # Each pull request runs the CI pipeline, so updates are tested before they are merged.
+# Major versions change how a package works and need code changes, so they are
+# upgraded by hand instead of proposed every week.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -17,8 +19,15 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directories: [/apps/chat-api, /apps/frontend]
     schedule:
       interval: weekly
+    ignore:
+      # Stay on the current Node.js LTS line; moving to the next LTS is done by hand
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

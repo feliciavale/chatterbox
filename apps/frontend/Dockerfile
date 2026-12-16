@@ -6,10 +6,15 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# NGINX's official image that runs as a normal user (not root) and listens on 8080
-FROM nginxinc/nginx-unprivileged:1.30-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# nginx from Alpine's own package repository, with every package brought up to date
+# at build time, so each rebuild picks up the latest security fixes.
+FROM alpine:3.24
+RUN apk upgrade --no-cache && apk add --no-cache nginx
+COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+# Run as the unprivileged user that the nginx package creates
+USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
+CMD ["nginx", "-e", "/dev/stderr", "-g", "daemon off;"]
