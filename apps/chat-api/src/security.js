@@ -24,6 +24,7 @@ export function toId(value) {
 // Free text: strip control characters, collapse whitespace, enforce a length
 export function cleanText(value, max) {
   const text = String(value ?? "")
+    // eslint-disable-next-line no-control-regex -- removing control characters is the point
     .replace(/[\u0000-\u001F\u007F]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

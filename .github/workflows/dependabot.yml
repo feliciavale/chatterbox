@@ -1,0 +1,24 @@
+# Dependabot opens pull requests when dependencies have updates or security fixes.
+# Each pull request runs the CI pipeline, so updates are tested before they are merged.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories: [/apps/chat-api, /apps/frontend]
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/apps/chat-api, /apps/frontend]
+    schedule:
+      interval: weekly

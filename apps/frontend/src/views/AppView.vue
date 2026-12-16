@@ -256,7 +256,8 @@ onBeforeUnmount(() => disconnect());
       <button type="button" class="tile add" title="New box, or join with a link" aria-label="New box, or join with a link" @click="createDialog.open()">+</button>
       <button type="button" class="tile gear" title="Settings" aria-label="Settings" @click="appSettings.open()">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"
+          <path
+            fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"
             d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
           <rect x="7.5" y="7.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.5" />
         </svg>

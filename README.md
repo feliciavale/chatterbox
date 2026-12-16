@@ -1,5 +1,7 @@
 # Chatter Box (DevOps project)
 
+[![CI](https://github.com/feliciavale/chatterbox/actions/workflows/ci.yml/badge.svg)](https://github.com/feliciavale/chatterbox/actions/workflows/ci.yml)
+
 A small real-time chat app built to show DevOps practice: containers, horizontal scaling,
 CI/CD, IaC, Kubernetes and observability. Every tool used is free and open source.
 
@@ -100,6 +102,39 @@ docker compose restart nginx
 docker compose stop <one chat-api container>   # clients auto-reconnect to the other
 ```
 
+## CI pipeline (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+| Job | What it checks |
+|---|---|
+| Lint | ESLint on both apps (no warnings allowed), plus a production build of the frontend |
+| API tests | Starts **two** copies of the API against real PostgreSQL and Redis, then checks sign-in, permissions, invites, private chats and that a live message sent through one copy reaches a user on the other |
+| Compose | `docker-compose.yml` is valid |
+| Images | Builds both Docker images and scans them with Trivy. The build fails on HIGH or CRITICAL issues that have a fix. All findings appear under the repo's **Security** tab |
+
+Images are only built after the other jobs pass. On pushes to `main` they are published to
+GitHub Container Registry as `ghcr.io/feliciavale/chatterbox-chat-api` and
+`ghcr.io/feliciavale/chatterbox-frontend`, tagged `latest` and with the commit (`sha-...`).
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests for updates to packages,
+base images and actions, and each one goes through the same pipeline.
+
+Hardening in the images: both run as a non-root user, the API image has npm removed after
+installing, and both have health checks.
+
+### Run the checks locally
+
+Lint works anywhere Node.js is installed:
+
+```bash
+cd apps/chat-api && npm ci && npm run lint
+cd ../frontend && npm ci && npm run lint
+```
+
+The API tests (`npm test` in `apps/chat-api`) need PostgreSQL and Redis reachable on
+`localhost` (or set `DATABASE_URL` and `REDIS_URL`). Docker Compose keeps those two private
+to its own network, so the tests normally run in the pipeline.
+
 ## Design notes
 
 - **WebSocket-only transport:** the client skips HTTP long-polling, so the load balancer
@@ -156,7 +191,7 @@ terms pages, and a licence for the mascot illustration.
 ## Roadmap
 
 - [x] Phase 1: App + Docker Compose with 2 replicas
-- [ ] Phase 2: GitHub Actions: lint, build, Trivy scan, push to GHCR
+- [x] Phase 2: GitHub Actions: lint, API tests, build, Trivy scan, push to GHCR, Dependabot
 - [ ] Phase 3: Kubernetes locally (kind or k3d) + Helm charts + HPA
 - [ ] Phase 4: Argo CD (GitOps)
 - [ ] Phase 5: Prometheus + Grafana + Loki, k6 WebSocket load test
