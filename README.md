@@ -141,6 +141,24 @@ The API tests (`npm test` in `apps/chat-api`) need PostgreSQL and Redis reachabl
 `localhost` (or set `DATABASE_URL` and `REDIS_URL`). Docker Compose keeps those two private
 to its own network, so the tests normally run in the pipeline.
 
+## Security
+
+To report a security problem, see [SECURITY.md](SECURITY.md). Please use the repository's
+private vulnerability reporting (the **Report a vulnerability** button on the **Security** tab)
+or email, not a public issue.
+
+What the repository checks automatically:
+
+| Check | What it catches |
+|---|---|
+| Trivy (in the CI pipeline) | Known vulnerabilities in both Docker images. Results appear under **Security**, then **Code scanning** |
+| Dependabot alerts | Known vulnerabilities in npm packages |
+| Dependabot updates | Outdated packages, base images and actions (weekly pull requests) |
+| Secret scanning | Passwords, keys and tokens committed by mistake |
+
+How the app itself protects accounts and data is described in
+[How sign-in and access are protected](#how-sign-in-and-access-are-protected).
+
 ## Design notes
 
 - **WebSocket-only transport:** the client skips HTTP long-polling, so the load balancer
