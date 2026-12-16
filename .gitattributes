@@ -1,0 +1,5 @@
+# Keep Linux line endings in the repo (needed for Docker, CI and Kubernetes files)
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary

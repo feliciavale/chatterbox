@@ -1,0 +1,142 @@
+# Chatter Box (DevOps project)
+
+A small real-time chat app built to show DevOps practice: containers, horizontal scaling,
+CI/CD, IaC, Kubernetes and observability. Every tool used is free and open source.
+
+## Stack
+
+| Part | Tool |
+|---|---|
+| Frontend | Vue 3 + Vite |
+| Backend | Node.js + Express + Socket.IO |
+| Database | PostgreSQL 16 (accounts, boxes, channels, invites, private chats, messages) |
+| Cache / pub-sub | Redis 7 (cross-instance broadcast, online status, rate limits) |
+| Load balancer | Nginx |
+| Sign-in | Google Identity Services (Google accounts only) |
+| Containers | Docker + Docker Compose |
+
+## Features
+
+- **Boxes:** groups anyone can create. Each box has channels (topics), starting with `#general`.
+- **Invite links:** the only way into a box. Owners and admins can make a new link that expires
+  after 1 or 7 days or allows 1, 10 or 50 uses; making a new link stops the old one.
+- **Roles:** owner (everything, including roles and deleting the box), admins (details, channels,
+  invite links, removing members) and members. The owner can hand ownership to someone else.
+- **Private chats:** one-to-one, with anyone, found by display name.
+- **Unread counts** per channel, per box and for private chats. Muting a box hides its counts.
+- **Settings:** per box (name and description, channels, invite link, members and roles, mute,
+  leave or delete) and for the whole app (display name, light or dark mode, text size).
+
+## Run it
+
+You need a Google Client ID first: sign-in is Google only (steps below).
+
+```bash
+cp .env.example .env          # then paste your GOOGLE_CLIENT_ID into .env
+docker compose up --build --remove-orphans
+```
+
+Open http://localhost:8080 in **two different browsers** (or one normal + one private window)
+and sign in with a different Google account in each.
+
+When `nginx/nginx.conf` changes, also run `docker compose restart nginx`: Nginx reads its
+config only when it starts.
+
+### Turn on Google sign-in (free)
+
+1. Open https://console.cloud.google.com and create a project (no billing account needed).
+2. Open **Google Auth Platform**. If asked, click **Get started** and fill in the app name
+   (Chatter Box), your support email and audience **External**.
+3. Go to **Clients**, click **Create client** and choose application type **Web application**.
+4. Under **Authorized JavaScript origins**, add both `http://localhost:8080` and `http://localhost`
+   (Google requires both for local testing). No redirect URI is needed.
+5. Copy the **Client ID** (ends in `.apps.googleusercontent.com`) into `.env` as `GOOGLE_CLIENT_ID=...`.
+6. Restart: `docker compose up -d`. The Google button appears on the sign-in page.
+
+While the app's audience is in **Testing** status, only the Google accounts you add as test users
+(under **Audience**) can sign in. Add every account you want to test with.
+
+## How sign-in and access are protected
+
+- The Google button sends a signed ID token, which the server checks with Google's public keys.
+- Sessions are random tokens in an `HttpOnly` cookie; only their SHA-256 hash is stored.
+- Requests from other websites are rejected, and every chat connection must carry a valid session.
+- Every action checks membership and role in the database on the server, including each message
+  sent. Removing someone from a box cuts off their live connection to it straight away.
+- Invite codes are 64 random bits. Rate limits (shared through Redis) cap sign-ins, box creation,
+  joining, searches and messages.
+
+## Prove the scaling works
+
+Compose starts **2 chat-api replicas**. The bottom of the sidebar shows "Server: <container id>".
+When the two browsers show different container ids, they're on different replicas,
+and messages, unread counts and online status still reach both, because Redis bridges the instances.
+
+Useful commands:
+
+```bash
+docker compose ps                         # see both chat-api replicas
+docker compose logs -f chat-api           # JSON logs from both replicas
+docker compose up -d --scale chat-api=3   # scale to 3, then restart nginx:
+docker compose restart nginx
+docker compose stop <one chat-api container>   # clients auto-reconnect to the other
+```
+
+## Design notes
+
+- **WebSocket-only transport:** the client skips HTTP long-polling, so the load balancer
+  doesn't need sticky sessions.
+- **Config from env vars only**, so the same image runs in Compose, Kubernetes or anywhere.
+- **Database schema** is created and upgraded by chat-api on startup (`src/db.js`). A Postgres
+  advisory lock stops two replicas from migrating at the same time.
+- **`/healthz`** checks Postgres and Redis; used by Docker healthchecks (and Kubernetes probes later).
+- **`/metrics`** exposes Prometheus metrics: `chat_connected_sockets`, `chat_messages_total`
+  plus Node defaults. Internal only, not routed through nginx.
+- **Graceful shutdown** on SIGTERM: updates online status for this instance's users, closes sockets
+  (clients reconnect to another replica) and closes DB/Redis connections.
+
+## Design
+
+Style: brutalist. Square corners, 3px black borders, hard offset shadows that press flat when
+clicked, and panels that sit on a visible grid instead of floating.
+
+| Name | Hex | Used for |
+|---|---|---|
+| Oat | `#F0E6DA` | Dominant: every page, panel and input |
+| Butter | `#FFEDAB` | Focus, hover, your own messages, labels |
+| Cherry | `#75070C` | Headings, brand name, main buttons, errors |
+| Olive | `#4F6815` | Active box and channel, online markers, secondary text |
+| Black | `#000000` | Borders, shadows, body text |
+
+Typeface: Archivo (variable width and weight), self-hosted through `@fontsource-variable/archivo`.
+Headings and channel names use its extra-wide black style; messages use the normal width for easy reading.
+
+Site name and operator details live in `apps/frontend/src/config.js`.
+
+Logo: the dizzy box mascot (`apps/frontend/src/assets/logo.png`) with the name beside it.
+It is also shown in empty channels and empty screens. The favicons in `public/` are made from the same image;
+regenerate them if the logo changes.
+
+Appearance (Light, Dark, Match my device) and text size (Small, Default, Large, Larger) are set in **Settings**. Colours are theme tokens in `src/style.css`; the dark theme uses a black ground with Oat lines, Butter headings and Olive for your own messages. All sizes are in `rem`, so text size scales everything. Both are saved in the browser.
+
+## Launch checklist
+
+- [ ] Fill in `operator`, `contactEmail` and `jurisdiction` in `apps/frontend/src/config.js`
+      (they appear on the privacy and terms pages). Have both pages reviewed before launch.
+- [ ] Connect a custom domain (DNS record + HTTPS certificate, done at deploy time)
+- [ ] Set `APP_URL` to the real address and `COOKIE_SECURE=true` once HTTPS is on
+- [ ] Add the real address to **Authorized JavaScript origins** in Google Cloud, and publish the app under **Audience**
+- [x] Favicon (`favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `site.webmanifest`)
+- [ ] Confirm the licence for the mascot illustrations allows use as a logo
+- [x] No "made with AI" tag anywhere in the app
+- [x] Privacy policy page at `/privacy`
+- [x] Terms and conditions page at `/terms`
+
+## Roadmap
+
+- [x] Phase 1: App + Docker Compose with 2 replicas
+- [ ] Phase 2: GitHub Actions: lint, build, Trivy scan, push to GHCR
+- [ ] Phase 3: Kubernetes locally (kind or k3d) + Helm charts + HPA
+- [ ] Phase 4: Argo CD (GitOps)
+- [ ] Phase 5: Prometheus + Grafana + Loki, k6 WebSocket load test
+- [ ] Phase 6: Terraform / OpenTofu for cloud infra
