@@ -1,10 +1,10 @@
-FROM node:22-alpine AS deps
+FROM node:25-alpine AS deps
 WORKDIR /app
 COPY package*.json ./
 # npm ci installs exactly what package-lock.json lists
 RUN npm ci --omit=dev
 
-FROM node:22-alpine
+FROM node:25-alpine
 # npm, yarn and corepack are only needed to install packages. Removing them from the
 # final image makes it smaller and leaves fewer packages that could have security issues.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
