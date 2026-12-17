@@ -277,7 +277,7 @@ terms pages, and a licence for the mascot illustration.
 
 - [x] Phase 1: App + Docker Compose with 2 replicas
 - [x] Phase 2: GitHub Actions: lint, API tests, build, Trivy scan, push to GHCR, Dependabot
-- [ ] Phase 3: Kubernetes locally (kind or k3d) + Helm charts + HPA
+- [x] Phase 3: Kubernetes (Docker Desktop, kind) + Helm chart + Gateway API (Traefik) + HPA, with a deploy test in CI
 - [ ] Phase 4: Argo CD (GitOps)
 - [ ] Phase 5: Prometheus + Grafana + Loki, k6 WebSocket load test
 - [ ] Phase 6: Terraform / OpenTofu for cloud infra

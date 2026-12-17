@@ -3,6 +3,7 @@ import { ref, computed, watch } from "vue";
 import { api } from "../api.js";
 import { chat, loadBoxes, loadMembers } from "../chat.js";
 import { session } from "../session.js";
+import { formatDateTime } from "../format.js";
 
 const props = defineProps({ boxId: { type: Number, default: null } });
 const emit = defineEmits(["left", "message-member"]);
@@ -198,7 +199,7 @@ const inviteContact = (user) =>
 
 function describeInvite(inv) {
   const parts = [];
-  parts.push(inv.expiresAt ? `Expires ${new Date(inv.expiresAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "Never expires");
+  parts.push(inv.expiresAt ? `Expires ${formatDateTime(inv.expiresAt)}` : "Never expires");
   parts.push(inv.maxUses ? `${inv.uses} of ${inv.maxUses} uses` : `Used ${inv.uses} ${inv.uses === 1 ? "time" : "times"}, no limit`);
   return parts.join(". ") + ".";
 }

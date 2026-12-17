@@ -12,6 +12,8 @@ import BoxSettingsDialog from "../components/BoxSettingsDialog.vue";
 import AppSettingsDialog from "../components/AppSettingsDialog.vue";
 import CreateBoxDialog from "../components/CreateBoxDialog.vue";
 import NewDmDialog from "../components/NewDmDialog.vue";
+import MessageText from "../components/MessageText.vue";
+import { formatTime, formatDay } from "../format.js";
 import InviteCard from "../components/InviteCard.vue";
 import InviteToBoxDialog from "../components/InviteToBoxDialog.vue";
 import logo from "../assets/logo.png";
@@ -124,16 +126,8 @@ const items = computed(() => {
   return out;
 });
 
-function dayLabel(date) {
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-}
-
-const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const dayLabel = (date) => formatDay(date);
+const time = (iso) => formatTime(iso);
 
 function scrollToEnd() {
   nextTick(() => {
@@ -376,7 +370,7 @@ onBeforeUnmount(() => disconnect());
                 <time :datetime="item.m.createdAt">{{ time(item.m.createdAt) }}</time>
               </header>
               <InviteCard v-if="item.m.kind === 'invite'" :message="item.m" />
-              <p v-else class="msg-body">{{ item.m.body }}</p>
+              <MessageText v-else :text="item.m.body" />
             </article>
           </template>
         </div>
