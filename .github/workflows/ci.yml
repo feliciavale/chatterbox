@@ -140,11 +140,12 @@ jobs:
 
       - name: Install the Gateway API and Traefik
         run: |
-          kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
+          # Traefik chart 43.3.0 runs Traefik v3.8, which needs the Gateway API v1.7.0 CRDs
+          kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
           helm repo add traefik https://traefik.github.io/charts
           # ClusterIP here: kind has no load balancer, and the test reaches Traefik with port-forward
-          helm install traefik traefik/traefik -n traefik --create-namespace \
-            -f deploy/traefik-values.yaml --set service.type=ClusterIP --wait --timeout 5m
+          helm install traefik traefik/traefik --version 43.3.0 -n traefik --create-namespace \
+            -f deploy/traefik-values.yaml --set service.spec.type=ClusterIP --wait --timeout 5m
 
       - name: Install Chatter Box
         run: |

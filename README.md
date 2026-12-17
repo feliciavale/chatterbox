@@ -126,15 +126,16 @@ takes copies out of rotation instead of restarting them all.
 1. In Docker Desktop, open **Kubernetes**, select **Create cluster**, choose **kind** and create it.
    Check with `kubectl get nodes`.
 2. Install Helm (Windows: `winget install Helm.Helm`, then open a new terminal).
-3. Install the Gateway API, Traefik and metrics-server (needed for autoscaling):
+3. Install the Gateway API, Traefik and metrics-server (needed for autoscaling). Traefik chart
+   43.3.0 runs Traefik v3.8, which needs the Gateway API v1.7.0 definitions, so the two versions go together:
 
 ```bash
-kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
 
 helm repo add traefik https://traefik.github.io/charts
 helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
 helm repo update
-helm install traefik traefik/traefik -n traefik --create-namespace -f deploy/traefik-values.yaml
+helm install traefik traefik/traefik --version 43.3.0 -n traefik --create-namespace -f deploy/traefik-values.yaml
 helm install metrics-server metrics-server/metrics-server -n kube-system --set "args={--kubelet-insecure-tls}"
 ```
 
