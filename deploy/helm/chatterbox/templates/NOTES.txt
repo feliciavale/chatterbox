@@ -1,0 +1,10 @@
+Chatter Box is installed as "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Watch it start:
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+Open it:
+  {{ .Values.appUrl }}
+
+Check the autoscaler (needs metrics-server):
+  kubectl get hpa -n {{ .Release.Namespace }}

@@ -96,9 +96,95 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
 
+  deploy-test:
+    name: Deploy to a test Kubernetes cluster
+    needs: [lint, test, compose]
+    runs-on: ubuntu-latest
+    env:
+      KIND_CLUSTER: ci
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/chat-api
+          load: true
+          tags: chatterbox-chat-api:ci
+          cache-from: type=gha,scope=chat-api
+
+      - name: Build the frontend image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/frontend
+          load: true
+          tags: chatterbox-frontend:ci
+          cache-from: type=gha,scope=frontend
+
+      - name: Create a Kubernetes cluster (kind)
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: ${{ env.KIND_CLUSTER }}
+
+      - uses: azure/setup-helm@v5
+
+      - name: Load the images into the cluster
+        run: kind load docker-image chatterbox-chat-api:ci chatterbox-frontend:ci --name "$KIND_CLUSTER"
+
+      - name: Lint the chart
+        run: helm lint deploy/helm/chatterbox --strict
+
+      - name: Install the Gateway API and Traefik
+        run: |
+          kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
+          helm repo add traefik https://traefik.github.io/charts
+          # ClusterIP here: kind has no load balancer, and the test reaches Traefik with port-forward
+          helm install traefik traefik/traefik -n traefik --create-namespace \
+            -f deploy/traefik-values.yaml --set service.type=ClusterIP --wait --timeout 5m
+
+      - name: Install Chatter Box
+        run: |
+          kubectl create namespace chatterbox
+          kubectl -n chatterbox create secret generic chatterbox-secrets \
+            --from-literal=POSTGRES_PASSWORD="ci$(openssl rand -hex 16)" \
+            --from-literal=GOOGLE_CLIENT_ID=ci-test.apps.googleusercontent.com
+          helm install chatterbox deploy/helm/chatterbox -n chatterbox \
+            --set appUrl=http://localhost:8080 \
+            --set api.image.repository=chatterbox-chat-api --set api.image.tag=ci --set api.image.pullPolicy=Never \
+            --set frontend.image.repository=chatterbox-frontend --set frontend.image.tag=ci --set frontend.image.pullPolicy=Never \
+            --set api.autoscaling.enabled=false \
+            --wait --timeout 5m
+
+      - name: Check the app answers through the Gateway
+        run: |
+          kubectl -n traefik port-forward svc/traefik 8080:80 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:8080/ && break; sleep 2; done
+          check() { # name, url, text the answer must contain
+            body=$(curl -fsS "$2")
+            if grep -qF "$3" <<< "$body"; then echo "ok    $1"; else echo "FAIL  $1: $body"; exit 1; fi
+          }
+          check "frontend page"           http://localhost:8080/                                  '<div id="app">'
+          check "API settings"            http://localhost:8080/api/config                        'ci-test.apps.googleusercontent.com'
+          check "signed-out user"         http://localhost:8080/api/me                            '"user":null'
+          check "live chat endpoint"      "http://localhost:8080/socket.io/?EIO=4&transport=polling" '"sid"'
+          echo "API copies ready: $(kubectl -n chatterbox get deploy chatterbox-api -o jsonpath='{.status.readyReplicas}')"
+
+      - name: Show cluster state if something failed
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl get gateway,httproute -A
+          kubectl -n chatterbox describe pods
+          kubectl -n chatterbox logs -l app.kubernetes.io/instance=chatterbox --all-containers --prefix --tail=50
+          kubectl -n traefik logs deploy/traefik --tail=50
+
   images:
     name: Image (${{ matrix.app }})
-    needs: [lint, test, compose]
+    needs: [lint, test, compose, deploy-test]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -1,0 +1,15 @@
+# Settings for Traefik, the Gateway API controller that routes traffic into Chatter Box.
+# Install with:
+#   helm install traefik traefik/traefik -n traefik --create-namespace -f deploy/traefik-values.yaml
+providers:
+  # Read Gateway and HTTPRoute objects (the Gateway API)
+  kubernetesGateway:
+    enabled: true
+
+# Chatter Box's Helm chart creates its own Gateway, so Traefik's default one is not needed
+gateway:
+  enabled: false
+
+service:
+  # On Docker Desktop this makes Traefik answer on http://localhost (port 80)
+  type: LoadBalancer

@@ -1,0 +1,84 @@
+# Settings for the Chatter Box Helm chart. Override any of them with --set or -f.
+
+# Public address of the site. Used for invite links and to block requests from other sites.
+appUrl: http://localhost
+# Set to true when the site is served over HTTPS
+cookieSecure: false
+
+# Secret created with kubectl (never stored in Git), holding two keys:
+#   POSTGRES_PASSWORD  the database password (letters and digits only)
+#   GOOGLE_CLIENT_ID   the OAuth Client ID from Google Cloud
+existingSecret: chatterbox-secrets
+
+api:
+  image:
+    repository: ghcr.io/feliciavale/chatterbox-chat-api
+    tag: latest
+    pullPolicy: Always
+  replicas: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  # Adds copies of the API when average CPU use passes the target. Needs metrics-server.
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
+
+frontend:
+  image:
+    repository: ghcr.io/feliciavale/chatterbox-frontend
+    tag: latest
+    pullPolicy: Always
+  replicas: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# PostgreSQL inside the cluster. Set enabled: false and fill in external to use a
+# managed database instead (the usual choice in production).
+postgresql:
+  enabled: true
+  image: postgres:16-alpine
+  user: chat
+  database: chat
+  storage: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  external:
+    host: ""
+    port: 5432
+
+# Redis inside the cluster: online status, rate limits and messages between API copies.
+# It keeps nothing that has to survive a restart, so it has no disk.
+redis:
+  enabled: true
+  image: redis:7-alpine
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  external:
+    url: ""
+
+# Routing with the Kubernetes Gateway API. The Gateway is handled by Traefik.
+gateway:
+  enabled: true
+  className: traefik
+  # Traefik matches a Gateway listener to its entry point by port. 8000 is Traefik's "web" entry point.
+  listenerPort: 8000
+  # Leave empty to answer on any hostname (localhost on Docker Desktop)
+  hostname: ""

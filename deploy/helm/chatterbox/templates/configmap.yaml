@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "chatterbox.name" . }}-config
+  labels:
+    {{- include "chatterbox.labels" . | nindent 4 }}
+data:
+  APP_URL: {{ .Values.appUrl | quote }}
+  COOKIE_SECURE: {{ .Values.cookieSecure | quote }}
+  REDIS_URL: {{ include "chatterbox.redisUrl" . | quote }}
+  PORT: "3000"

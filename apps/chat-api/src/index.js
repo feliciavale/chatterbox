@@ -25,6 +25,13 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1); // one proxy (nginx) in front, so req.ip is the real client address
 
+// Liveness: the process is running and can answer. Deliberately does not check the
+// database or Redis, so an outage there does not make Kubernetes restart every copy.
+app.get("/livez", (_req, res) => {
+  res.json({ status: "ok", instance: INSTANCE });
+});
+
+// Readiness: this copy can serve requests (database and Redis reachable)
 app.get("/healthz", async (_req, res) => {
   try {
     await pool.query("SELECT 1");

@@ -100,6 +100,8 @@ function connect(user) {
 test("health check and metrics respond", async () => {
   const health = await fetch(`http://localhost:${PORTS[0]}/healthz`);
   assert.equal(health.status, 200);
+  const live = await fetch(`http://localhost:${PORTS[0]}/livez`);
+  assert.equal(live.status, 200);
   const metrics = await (await fetch(`http://localhost:${PORTS[0]}/metrics`)).text();
   assert.match(metrics, /process_cpu/);
 });

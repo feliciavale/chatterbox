@@ -102,6 +102,65 @@ docker compose restart nginx
 docker compose stop <one chat-api container>   # clients auto-reconnect to the other
 ```
 
+## Run it on Kubernetes
+
+The Helm chart in `deploy/helm/chatterbox` runs the same app on a Kubernetes cluster, using the
+images the pipeline publishes. These steps use Docker Desktop's built-in Kubernetes.
+
+| Object | Purpose |
+|---|---|
+| API Deployment | 2 to 5 copies, added automatically when average CPU passes 70% (HorizontalPodAutoscaler). Rolling updates start a new copy before stopping an old one, and a PodDisruptionBudget keeps at least one running during maintenance |
+| Frontend Deployment | The built Vue app served by nginx |
+| PostgreSQL StatefulSet | The database, with its own persistent disk |
+| Redis Deployment | Online status, rate limits and messages between API copies |
+| Gateway + HTTPRoute | Kubernetes Gateway API routing: `/api` and `/socket.io` to the API, everything else to the frontend. Handled by Traefik |
+| ConfigMap and Secret | Settings, and the database password and Google Client ID. The Secret is created with kubectl, so it never goes into Git |
+
+Every container runs as a non-root user with a read-only filesystem, no Linux capabilities
+and the default seccomp profile. The API has separate readiness (`/healthz`, checks the
+database and Redis) and liveness (`/livez`, the process only) probes, so a database outage
+takes copies out of rotation instead of restarting them all.
+
+### Set up the cluster (once)
+
+1. In Docker Desktop, open **Kubernetes**, select **Create cluster**, choose **kind** and create it.
+   Check with `kubectl get nodes`.
+2. Install Helm (Windows: `winget install Helm.Helm`, then open a new terminal).
+3. Install the Gateway API, Traefik and metrics-server (needed for autoscaling):
+
+```bash
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
+
+helm repo add traefik https://traefik.github.io/charts
+helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+helm repo update
+helm install traefik traefik/traefik -n traefik --create-namespace -f deploy/traefik-values.yaml
+helm install metrics-server metrics-server/metrics-server -n kube-system --set "args={--kubelet-insecure-tls}"
+```
+
+### Install Chatter Box
+
+Create the namespace and the Secret, then install the chart (PowerShell, from the project folder):
+
+```powershell
+$clientId = ((Get-Content .env | Where-Object { $_ -match '^GOOGLE_CLIENT_ID=' }) -split '=', 2)[1].Trim()
+$dbPassword = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ })
+kubectl create namespace chatterbox
+kubectl -n chatterbox create secret generic chatterbox-secrets --from-literal=POSTGRES_PASSWORD=$dbPassword --from-literal=GOOGLE_CLIENT_ID=$clientId
+
+helm install chatterbox deploy/helm/chatterbox -n chatterbox
+kubectl get pods -n chatterbox -w
+```
+
+Open http://localhost. Useful commands:
+
+```bash
+kubectl get pods,svc,hpa -n chatterbox            # what is running
+kubectl logs -n chatterbox deploy/chatterbox-api  # API logs
+helm upgrade chatterbox deploy/helm/chatterbox -n chatterbox   # apply chart changes
+helm uninstall chatterbox -n chatterbox           # remove the app (the database disk stays)
+```
+
 ## CI pipeline (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on every push and pull request:
@@ -111,9 +170,10 @@ docker compose stop <one chat-api container>   # clients auto-reconnect to the o
 | Lint | ESLint on both apps (no warnings allowed), plus a production build of the frontend |
 | API tests | Starts **two** copies of the API against real PostgreSQL and Redis, then checks sign-in, permissions, invites, private chats and that a live message sent through one copy reaches a user on the other |
 | Compose | `docker-compose.yml` is valid |
+| Deploy test | Creates a throwaway Kubernetes cluster (kind), installs Traefik and the Helm chart with the images built in the same run, and checks the frontend, the API and the live chat endpoint answer through the Gateway |
 | Images | Builds both Docker images and scans them with Trivy. The build fails on HIGH or CRITICAL issues that have a fix. All findings appear under the repo's **Security** tab |
 
-Images are only built after the other jobs pass. On pushes to `main` they are published to
+Images are only published after every other job passes, including the deploy test. On pushes to `main` they are published to
 GitHub Container Registry as `ghcr.io/feliciavale/chatterbox-chat-api` and
 `ghcr.io/feliciavale/chatterbox-frontend`, tagged `latest` and with the commit (`sha-...`).
 Dependabot (`.github/dependabot.yml`) opens weekly pull requests for minor and patch updates

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: chatterbox
+description: Chatter Box real-time chat app (Vue frontend, Node.js + Socket.IO API, PostgreSQL, Redis)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+home: https://github.com/feliciavale/chatterbox
+sources:
+  - https://github.com/feliciavale/chatterbox
