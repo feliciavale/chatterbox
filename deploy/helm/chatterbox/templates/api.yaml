@@ -46,10 +46,12 @@ spec:
             matchLabels:
               {{- include "chatterbox.selector" (dict "ctx" . "component" "api") | nindent 14 }}
       initContainers:
-        # Wait for the database and Redis, so a fresh install does not start with crash-restarts
+        # Wait for the database and Redis, so a fresh install does not start with crash-restarts.
+        # -U is required: this runs as user 1000, which has no account in the postgres image, and
+        # without a user name pg_isready gives up with "no attempt" instead of connecting.
         - name: wait-for-postgres
           image: {{ .Values.postgresql.image }}
-          command: ["sh", "-c", "until pg_isready -h {{ $pgHost }} -p {{ $pgPort }}; do echo waiting for postgres; sleep 2; done"]
+          command: ["sh", "-c", "until pg_isready -h {{ $pgHost }} -p {{ $pgPort }} -U {{ .Values.postgresql.user }}; do echo waiting for postgres; sleep 2; done"]
           securityContext:
             {{- include "chatterbox.containerSecurity" . | nindent 12 }}
           resources:
