@@ -43,6 +43,9 @@ The screenshots use demo accounts. To take new ones, run the app and replace the
 - **Roles:** owner (everything, including roles and deleting the box), admins (details, channels,
   invite links, removing members) and members. The owner can hand ownership to someone else.
 - **Private chats:** one-to-one, with anyone, found by display name.
+- **Messages:** links are clickable. Links to Chatter Box (such as invite links) open inside the
+  app, and other links open in a new tab. Message text is never treated as HTML. Times use one
+  24-hour format (`14:05`) in every browser, in the reader's own time zone.
 - **Unread counts** per channel, per box and for private chats. Muting a box hides its counts.
 - **Settings:** per box (name and description, channels, invite link, members and roles, mute,
   leave or delete) and for the whole app (display name, light or dark mode, text size).
@@ -161,6 +164,20 @@ kubectl logs -n chatterbox deploy/chatterbox-api  # API logs
 helm upgrade chatterbox deploy/helm/chatterbox -n chatterbox   # apply chart changes
 helm uninstall chatterbox -n chatterbox           # remove the app (the database disk stays)
 ```
+
+### Ship an update
+
+The chart uses the `latest` image tag, and that name does not change when the pipeline publishes
+a new image, so `helm upgrade` alone does not restart anything. After a push, wait for the
+pipeline to finish (it publishes the images), then replace the pods one at a time:
+
+```bash
+kubectl rollout restart deployment/chatterbox-frontend -n chatterbox   # or chatterbox-api
+kubectl rollout status deployment/chatterbox-frontend -n chatterbox
+```
+
+Restarting before the pipeline finishes just reloads the old image. Phase 4 removes this manual
+step: images get their commit tag and Argo CD updates the cluster from Git.
 
 ## CI pipeline (GitHub Actions)
 
