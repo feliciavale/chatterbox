@@ -1,0 +1,14 @@
+# Settings for the local Docker Desktop cluster, deployed by Argo CD
+# (see deploy/argocd/chatterbox-app.yaml).
+#
+# The CI pipeline sets both image tags to the commit it just built and published, then commits
+# this file. Argo CD sees the change in Git and rolls out the new images. Do not edit the tags
+# by hand: the next release overwrites them.
+api:
+  image:
+    tag: latest
+    pullPolicy: IfNotPresent
+frontend:
+  image:
+    tag: latest
+    pullPolicy: IfNotPresent

@@ -1,0 +1,33 @@
+# Tells Argo CD to keep the "chatterbox" namespace matching the Helm chart in this repository.
+# Apply once with:  kubectl apply -f deploy/argocd/chatterbox-app.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: chatterbox
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/feliciavale/chatterbox.git
+    targetRevision: main
+    path: deploy/helm/chatterbox
+    helm:
+      releaseName: chatterbox
+      # Image versions for this environment. The CI pipeline updates them after each release.
+      valueFiles:
+        - values-local.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: chatterbox
+  syncPolicy:
+    automated:
+      # Remove anything that is deleted from the chart
+      prune: true
+      # Undo changes made directly in the cluster (for example with kubectl edit)
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

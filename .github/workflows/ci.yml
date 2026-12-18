@@ -136,7 +136,10 @@ jobs:
         run: kind load docker-image chatterbox-chat-api:ci chatterbox-frontend:ci --name "$KIND_CLUSTER"
 
       - name: Lint the chart
-        run: helm lint deploy/helm/chatterbox --strict
+        run: |
+          helm lint deploy/helm/chatterbox --strict
+          # The settings Argo CD uses for the local cluster must also render cleanly
+          helm lint deploy/helm/chatterbox --strict -f deploy/helm/chatterbox/values-local.yaml
 
       - name: Install the Gateway API and Traefik
         run: |
@@ -266,3 +269,45 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.app }}
+
+  # GitOps: point the local environment at the images that were just published.
+  # Argo CD watches deploy/helm/chatterbox/values-local.yaml on main and rolls out the change.
+  release:
+    name: Deploy the new images (GitOps)
+    needs: [images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # commit the new image tags
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        # Credentials stay configured here: this job pushes one commit back to main
+
+      - name: Set the image tags to this commit
+        run: |
+          # The images job tags each image sha-<first 7 characters of the commit>
+          TAG="sha-${GITHUB_SHA::7}"
+          FILE=deploy/helm/chatterbox/values-local.yaml
+          sed -E -i "s/^(    tag: ).*/\1${TAG}/" "$FILE"
+          if [ "$(grep -c "^    tag: ${TAG}$" "$FILE")" != "2" ]; then
+            echo "Expected exactly 2 image tags in $FILE"; cat "$FILE"; exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          cat "$FILE"
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/helm/chatterbox/values-local.yaml
+          if git diff --cached --quiet; then echo "Already up to date"; exit 0; fi
+          # [skip ci] stops this commit from starting the pipeline again
+          git commit -m "Deploy $TAG to the local environment [skip ci]"
+          for attempt in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then exit 0; fi
+            echo "Push failed (attempt $attempt), retrying"; sleep 5
+          done
+          exit 1

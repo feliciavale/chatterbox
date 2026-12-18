@@ -1,0 +1,22 @@
+# Settings for Argo CD on a laptop cluster (Docker Desktop). Checked against the official
+# argo-cd Helm chart 10.20.12, which runs Argo CD v3.6.6.
+# Install with:
+#   helm install argocd argo/argo-cd --version 10.20.12 -n argocd --create-namespace -f deploy/argocd/argocd-values.yaml
+
+# Single sign-on through other identity providers is not needed: the local admin login is enough
+dex:
+  enabled: false
+
+# No alerts to Slack, email and so on, so the notifications controller is not needed
+notifications:
+  enabled: false
+
+configs:
+  cm:
+    # Check Git for changes about every minute (default: every 2 minutes plus up to 1 minute)
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 10s
+  params:
+    # Serve the dashboard over plain HTTP. It is only reachable through
+    # "kubectl port-forward" on this computer, so there is no certificate warning to click through.
+    server.insecure: true

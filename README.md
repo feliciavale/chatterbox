@@ -165,19 +165,66 @@ helm upgrade chatterbox deploy/helm/chatterbox -n chatterbox   # apply chart cha
 helm uninstall chatterbox -n chatterbox           # remove the app (the database disk stays)
 ```
 
-### Ship an update
+### Ship an update (manual Helm installs)
 
-The chart uses the `latest` image tag, and that name does not change when the pipeline publishes
-a new image, so `helm upgrade` alone does not restart anything. After a push, wait for the
-pipeline to finish (it publishes the images), then replace the pods one at a time:
+With Argo CD (next section) updates are automatic. Without it, the chart uses the `latest` image
+tag, which does not change when the pipeline publishes a new image, so `helm upgrade` alone does
+not restart anything. After a push, wait for the pipeline to finish, then replace the pods:
 
 ```bash
 kubectl rollout restart deployment/chatterbox-frontend -n chatterbox   # or chatterbox-api
 kubectl rollout status deployment/chatterbox-frontend -n chatterbox
 ```
 
-Restarting before the pipeline finishes just reloads the old image. Phase 4 removes this manual
-step: images get their commit tag and Argo CD updates the cluster from Git.
+Restarting before the pipeline finishes just reloads the old image.
+
+## Deploy with Argo CD (GitOps)
+
+Git is the single source of truth for what runs. Nobody runs `helm install` or `kubectl rollout`:
+
+1. A push to `main` runs the pipeline: lint, tests, the Kubernetes deploy test, then images built,
+   scanned and published with the commit as their tag (for example `sha-08e0fff`).
+2. The pipeline's last job sets both image tags in `deploy/helm/chatterbox/values-local.yaml` to
+   that commit and pushes the change as a `[skip ci]` commit.
+3. Argo CD, running in the cluster, checks the repository about every minute, sees that the cluster
+   no longer matches Git, and rolls out the new images one pod at a time.
+
+| File | Purpose |
+|---|---|
+| `deploy/argocd/argocd-values.yaml` | Argo CD settings for a laptop: no Dex or notifications, Git checked about every minute |
+| `deploy/argocd/chatterbox-app.yaml` | The Argo CD Application: deploy `deploy/helm/chatterbox` from `main` into the `chatterbox` namespace, with automatic sync, pruning and self-healing |
+| `deploy/helm/chatterbox/values-local.yaml` | The image versions for this cluster. Written by the pipeline, not by hand |
+
+Self-healing means a change made directly in the cluster (for example `kubectl scale` or
+`kubectl edit`) is undone to match Git. To roll back a release, revert its commit. The database
+password and Google Client ID stay in the Kubernetes Secret created with kubectl, outside Git.
+
+Because the pipeline pushes to `main`, run `git pull` before pushing your own next change.
+
+### Set up Argo CD (once)
+
+After the first pipeline run that ends with a "Deploy sha-..." commit:
+
+```bash
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update
+helm install argocd argo/argo-cd --version 10.20.12 -n argocd --create-namespace -f deploy/argocd/argocd-values.yaml
+
+# If the app was installed with helm before: remove only Helm's record of it (the app keeps running)
+kubectl delete secret -n chatterbox -l owner=helm,name=chatterbox
+
+kubectl apply -f deploy/argocd/chatterbox-app.yaml
+kubectl get application -n argocd     # SYNC STATUS Synced, HEALTH STATUS Healthy
+```
+
+Open the dashboard with `kubectl port-forward svc/argocd-server -n argocd 8081:80` and go to
+http://localhost:8081. The user is `admin`. The first password is in the Secret
+`argocd-initial-admin-secret` (PowerShell):
+
+```powershell
+$pw = kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}"
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($pw))
+```
 
 ## CI pipeline (GitHub Actions)
 
@@ -190,6 +237,7 @@ step: images get their commit tag and Argo CD updates the cluster from Git.
 | Compose | `docker-compose.yml` is valid |
 | Deploy test | Creates a throwaway Kubernetes cluster (kind), installs Traefik and the Helm chart with the images built in the same run, and checks the frontend, the API and the live chat endpoint answer through the Gateway |
 | Images | Builds both Docker images and scans them with Trivy. The build fails on HIGH or CRITICAL issues that have a fix. All findings appear under the repo's **Security** tab |
+| Release | On `main` only, after the images are published: sets the image tags in `values-local.yaml` to the commit and pushes that change, which Argo CD deploys |
 
 Images are only published after every other job passes, including the deploy test. On pushes to `main` they are published to
 GitHub Container Registry as `ghcr.io/feliciavale/chatterbox-chat-api` and
