@@ -226,6 +226,15 @@ $pw = kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.da
 [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($pw))
 ```
 
+After signing in, change the password under **User Info**, then **Update Password**. Sign in again with the
+new password, then delete the first password so it no longer sits in the cluster:
+
+```powershell
+kubectl delete secret argocd-initial-admin-secret -n argocd
+```
+
+Stop the port-forward with Ctrl+C when you are done. Argo CD keeps running and syncing without it.
+
 ## CI pipeline (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on every push and pull request:
