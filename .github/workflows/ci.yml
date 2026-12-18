@@ -115,6 +115,8 @@ jobs:
           context: apps/chat-api
           load: true
           tags: chatterbox-chat-api:ci
+          pull: true
+          no-cache-filters: runtime
           cache-from: type=gha,scope=chat-api
 
       - name: Build the frontend image
@@ -123,6 +125,8 @@ jobs:
           context: apps/frontend
           load: true
           tags: chatterbox-frontend:ci
+          pull: true
+          no-cache-filters: runtime
           cache-from: type=gha,scope=frontend
 
       - name: Create a Kubernetes cluster (kind)
@@ -223,6 +227,10 @@ jobs:
           context: apps/${{ matrix.app }}
           load: true
           tags: ${{ env.IMAGE }}:scan
+          # Always use the newest base image, and always rebuild the final stage, whose
+          # "apk upgrade" would otherwise be served from the cache with old packages
+          pull: true
+          no-cache-filters: runtime
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
 

@@ -4,8 +4,9 @@ COPY package*.json ./
 # npm ci installs exactly what package-lock.json lists
 RUN npm ci --omit=dev
 
-FROM node:22-alpine
-# Bring every Alpine package up to date, so each rebuild picks up the latest security fixes.
+FROM node:22-alpine AS runtime
+# Bring every Alpine package up to date. The pipeline rebuilds this stage without its cache
+# (no-cache-filters: runtime), so every build gets the latest security fixes.
 # npm, yarn and corepack are only needed to install packages. Removing them from the
 # final image makes it smaller and leaves fewer packages that could have security issues.
 RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
