@@ -343,6 +343,6 @@ terms pages, and a licence for the mascot illustration.
 - [x] Phase 1: App + Docker Compose with 2 replicas
 - [x] Phase 2: GitHub Actions: lint, API tests, build, Trivy scan, push to GHCR, Dependabot
 - [x] Phase 3: Kubernetes (Docker Desktop, kind) + Helm chart + Gateway API (Traefik) + HPA, with a deploy test in CI
-- [ ] Phase 4: Argo CD (GitOps)
+- [x] Phase 4: GitOps with Argo CD: the pipeline commits the new image tags, Argo CD syncs the cluster with self-healing
 - [ ] Phase 5: Prometheus + Grafana + Loki, k6 WebSocket load test
 - [ ] Phase 6: Terraform / OpenTofu for cloud infra
