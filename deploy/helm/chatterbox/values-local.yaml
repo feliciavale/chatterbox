@@ -6,9 +6,9 @@
 # by hand: the next release overwrites them.
 api:
   image:
-    tag: sha-4ffe6a7
+    tag: sha-607bd08
     pullPolicy: IfNotPresent
 frontend:
   image:
-    tag: sha-4ffe6a7
+    tag: sha-607bd08
     pullPolicy: IfNotPresent
