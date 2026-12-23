@@ -82,3 +82,11 @@ gateway:
   listenerPort: 8000
   # Leave empty to answer on any hostname (localhost on Docker Desktop)
   hostname: ""
+
+# Metrics and a Grafana dashboard for the monitoring stack (kube-prometheus-stack, see the
+# README). Adds a ServiceMonitor, which only exists once the Prometheus Operator is installed,
+# so turn this on after installing the monitoring stack.
+monitoring:
+  enabled: false
+  # How often Prometheus reads the API's /metrics
+  scrapeInterval: 15s

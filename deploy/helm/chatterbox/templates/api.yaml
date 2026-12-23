@@ -132,6 +132,7 @@ metadata:
   name: {{ $name }}-api
   labels:
     {{- include "chatterbox.labels" . | nindent 4 }}
+    app.kubernetes.io/name: api
 spec:
   selector:
     {{- include "chatterbox.selector" (dict "ctx" . "component" "api") | nindent 4 }}

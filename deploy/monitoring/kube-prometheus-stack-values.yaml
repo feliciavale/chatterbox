@@ -1,0 +1,83 @@
+# Prometheus, Grafana and kube-state-metrics for the local Docker Desktop cluster.
+# Chart: prometheus-community/kube-prometheus-stack 96.9.3, installed as release "kps"
+# (see the README, "Monitoring").
+
+# Short names: kps-prometheus, kps-operator and so on
+fullnameOverride: kps
+
+# No alerts are sent anywhere on a laptop, so Alertmanager is left out
+alertmanager:
+  enabled: false
+
+# Node exporter does not start on Docker Desktop (the node's root folder is not a shared
+# mount). Container CPU and memory still come from the kubelet, which is all the app needs.
+nodeExporter:
+  enabled: false
+
+# Docker Desktop does not expose these control plane parts, so their scrape targets would
+# only show as down
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Pick up every ServiceMonitor and PodMonitor in the cluster, including the one the
+    # Chatter Box chart adds, not only those labelled with this release
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    # Keep two days of data, at most 1 GB. Without a volume, data starts fresh when the pod restarts.
+    retention: 2d
+    retentionSize: 1GB
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 768Mi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+grafana:
+  # The admin password is generated on install and kept in the Secret kps-grafana
+  defaultDashboardsTimezone: browser
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  sidecar:
+    datasources:
+      alertmanager:
+        enabled: false
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000

@@ -144,6 +144,8 @@ jobs:
           helm lint deploy/helm/chatterbox --strict
           # The settings Argo CD uses for the local cluster must also render cleanly
           helm lint deploy/helm/chatterbox --strict -f deploy/helm/chatterbox/values-local.yaml
+          # Helm copies the Grafana dashboard into a ConfigMap as text, so check it is valid JSON
+          jq empty deploy/helm/chatterbox/dashboards/chatterbox.json
 
       - name: Install the Gateway API and Traefik
         run: |

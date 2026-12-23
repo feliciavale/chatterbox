@@ -32,6 +32,9 @@ The screenshots use demo accounts. To take new ones, run the app and replace the
 | Load balancer | Nginx |
 | Sign-in | Google Identity Services (Google accounts only) |
 | Containers | Docker + Docker Compose |
+| Orchestration | Kubernetes (Docker Desktop), Helm, Traefik (Gateway API), Argo CD |
+| Monitoring | Prometheus, Grafana, Loki, Alloy |
+| Load testing | k6 |
 
 ## Features
 
@@ -234,6 +237,112 @@ kubectl delete secret argocd-initial-admin-secret -n argocd
 ```
 
 Stop the port-forward with Ctrl+C when you are done. Argo CD keeps running and syncing without it.
+
+## Monitoring (Prometheus, Grafana, Loki)
+
+The monitoring stack runs in its own `monitoring` namespace:
+
+| Part | What it does |
+|---|---|
+| Prometheus | Reads `/metrics` from every API copy every 15 seconds, plus pod CPU and memory and the autoscaler's state |
+| Grafana | Shows the data. The **Chatter Box** dashboard comes with the Helm chart |
+| Loki | Keeps the logs of the `chatterbox` and `traefik` pods for 3 days |
+| Alloy | Reads those pod logs through the Kubernetes API and sends them to Loki |
+
+What the API reports at `/metrics`:
+
+| Metric | Meaning |
+|---|---|
+| `chat_connected_sockets` | Live chat connections on that copy |
+| `chat_messages_total` | Messages sent, by `kind` (`channel` or `dm`) |
+| `http_request_duration_seconds` | Time taken by each API request, by `method`, `route` and `status`. The route is the pattern (`/api/boxes/:id`), never the real path, and requests refused before a route is chosen count as `unmatched` |
+| `process_*`, `nodejs_*` | Node.js memory, CPU and event loop |
+
+The **Chatter Box** dashboard shows: API copies wanted and running, CPU per copy against the
+autoscaler's 70% line, live connections per copy, messages per second, requests by status,
+response time (median, p95, p99), memory per copy, error log lines and the API logs.
+
+### Install the monitoring stack (once)
+
+Install it **before** pushing a change that sets `monitoring.enabled: true` in
+`values-local.yaml`. The chart then adds a ServiceMonitor, a type that only exists once the
+Prometheus Operator is installed.
+
+```powershell
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana-community https://grafana-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+
+helm install kps prometheus-community/kube-prometheus-stack --version 96.9.3 -n monitoring --create-namespace -f deploy/monitoring/kube-prometheus-stack-values.yaml --wait --timeout 10m
+helm install loki grafana-community/loki --version 22.6.0 -n monitoring -f deploy/monitoring/loki-values.yaml --wait --timeout 10m
+helm install alloy grafana/alloy --version 1.17.0 -n monitoring -f deploy/monitoring/alloy-values.yaml --wait --timeout 5m
+
+kubectl get pods -n monitoring    # every pod Running
+```
+
+Then Argo CD adds the ServiceMonitor and the dashboard with the next sync.
+
+Together these use about 1 to 1.5 GB of memory. Prometheus keeps no volume, so its data starts fresh
+when its pod restarts. Loki keeps its logs on a 2 GB volume.
+
+### Open Grafana
+
+```powershell
+kubectl port-forward svc/kps-grafana -n monitoring 3000:80
+```
+
+Go to http://localhost:3000. The user is `admin`. The password was generated on install:
+
+```powershell
+$pw = kubectl -n monitoring get secret kps-grafana -o jsonpath="{.data.admin-password}"
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($pw))
+```
+
+Open **Dashboards**, then **Chatter Box**. To search all logs, open **Explore**, choose **Loki** and
+try `{namespace="chatterbox", container="api", level="error"}`.
+
+## Load test (k6)
+
+`loadtest/chat.js` simulates many people with the app open. Each virtual user:
+
+- keeps a live chat connection (Socket.IO over WebSocket) open for a minute, then reconnects
+- loads its boxes every 2 seconds
+- with `CHANNEL_ID` set, also sends a message into that channel every 5 seconds
+
+By default it ramps up to 300 users over 1 minute, stays there for 4 minutes, then ramps down.
+On a laptop that is usually enough to push the API above the autoscaler's 70% CPU line, so you
+can watch it add copies. If it stays below, raise `PEAK`, or add messages as in step 4.
+
+### Run it
+
+1. Install k6 (once), then open a new PowerShell window:
+   ```powershell
+   winget install k6 --source winget
+   ```
+2. Copy your sign-in. Open http://localhost and sign in, press F12, then go to **Application**,
+   **Cookies**, `http://localhost`, and copy the value of `cb_session`. It is your sign-in:
+   don't share it or commit it. Signing out ends it.
+3. Optional, to include messages: make a box just for the test (the messages stay in it). Open its
+   channel: the address ends in `/b/<box>/<channel>`. The last number is the channel id.
+4. Run it from the repository folder. Without messages:
+   ```powershell
+   k6 run -e SESSION="<cb_session value>" loadtest/chat.js
+   ```
+   With messages, use fewer users. Each message goes to everyone in the channel, so 300 users
+   sending would mean about 30,000 deliveries a second:
+   ```powershell
+   k6 run -e SESSION="<cb_session value>" -e CHANNEL_ID=<channel id> -e PEAK=150 loadtest/chat.js
+   ```
+   `PEAK`, `RAMP` and `HOLD` change the size and length, for example `-e HOLD=2m`.
+5. Watch the API copies being added, in the Grafana dashboard or with:
+   ```powershell
+   kubectl get hpa -n chatterbox -w
+   ```
+
+The test passes when fewer than 1% of page loads fail, 95% of them answer within 500 ms and 95%
+of chat connections are ready within 2 seconds. After it ends, the autoscaler waits 5 minutes
+before removing the extra copies.
 
 ## CI pipeline (GitHub Actions)
 

@@ -60,6 +60,23 @@ const io = new Server(server, {
 });
 io.adapter(createAdapter(pub, sub)); // events and room changes reach every replica
 
+// Count and time every API request for Prometheus. The route label is the route pattern
+// ("/api/boxes/:id"), never the raw path, so the number of label values stays small.
+const httpDuration = new promClient.Histogram({
+  name: "http_request_duration_seconds",
+  help: "API request duration in seconds",
+  labelNames: ["method", "route", "status"],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+});
+app.use("/api", (req, res, next) => {
+  const end = httpDuration.startTimer();
+  res.on("finish", () => {
+    const route = req.route ? req.baseUrl + req.route.path : "unmatched";
+    end({ method: req.method, route, status: String(res.statusCode) });
+  });
+  next();
+});
+
 const auth = createAuth({ pool, store });
 app.use("/api", express.json({ limit: "10kb" }), auth.router);
 app.use("/api", createBoxRoutes({ pool, store, io, requireUser: auth.requireUser }));

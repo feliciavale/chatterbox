@@ -111,6 +111,20 @@ test("signed-out requests are refused", async () => {
   assert.equal(res.status, 401);
 });
 
+test("API requests are measured by route pattern", async () => {
+  await fetch(`http://localhost:${PORTS[0]}/api/no-such-page/12345`);
+  const metrics = await (await fetch(`http://localhost:${PORTS[0]}/metrics`)).text();
+  const lines = metrics.split("\n").filter((l) => l.startsWith("http_request_duration_seconds_count"));
+  // Signed-out requests are refused before a route is chosen, so they share one label value
+  assert.ok(lines.some((l) => l.includes('route="unmatched"') && l.includes('status="401"')), lines.join("\n"));
+  // A route that needs no sign-in is counted under its own pattern
+  await fetch(`http://localhost:${PORTS[0]}/api/config`);
+  const after = await (await fetch(`http://localhost:${PORTS[0]}/metrics`)).text();
+  assert.match(after, /http_request_duration_seconds_count\{[^}]*route="\/api\/config"[^}]*status="200"/);
+  // Raw paths never become labels
+  assert.ok(!after.includes("12345"));
+});
+
 test("requests from another website are blocked", async () => {
   const res = await fetch(`http://localhost:${PORTS[0]}/api/auth/dev`, {
     method: "POST",
@@ -186,4 +200,9 @@ test("boxes, invites, roles, private chats and live messages across two server c
   const denied = a.next("open_failed");
   a.socket.emit("open", { type: "dm", id: dm.data.dm.id });
   await denied;
+
+  // Ana's requests on the first copy are counted under the route pattern, not the box id
+  const metrics = await (await fetch(`http://localhost:${PORTS[0]}/metrics`)).text();
+  assert.match(metrics, /http_request_duration_seconds_count\{[^}]*route="\/api\/boxes\/:id\/members"/);
+  assert.doesNotMatch(metrics, new RegExp(`route="/api/boxes/${boxId}/`));
 });
