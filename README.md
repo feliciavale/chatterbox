@@ -121,7 +121,7 @@ images the pipeline publishes. These steps use Docker Desktop's built-in Kuberne
 | PostgreSQL StatefulSet | The database, with its own persistent disk |
 | Redis Deployment | Online status, rate limits and messages between API copies |
 | Gateway + HTTPRoute | Kubernetes Gateway API routing: `/api` and `/socket.io` to the API, everything else to the frontend. Handled by Traefik |
-| ConfigMap and Secret | Settings, and the database password and Google Client ID. The Secret is created with kubectl, so it never goes into Git |
+| ConfigMap and Secret | Settings, and the database password and Google Client ID. The Secret is created by OpenTofu (or by hand with kubectl), so it never goes into Git |
 
 Every container runs as a non-root user with a read-only filesystem, no Linux capabilities
 and the default seccomp profile. The API has separate readiness (`/healthz`, checks the
@@ -286,6 +286,14 @@ Then follow the README from [Deploy with Argo CD](#deploy-with-argo-cd-gitops): 
 set up and starts deploying Chatter Box on its own. Later changes work the same way: edit a file,
 run `tofu plan` to see the difference, then `tofu apply`.
 
+To apply exactly what was reviewed, save the plan and apply that file. In PowerShell, put quotes
+around the option, because PowerShell splits `-out=name.tfplan` at the dot:
+
+```powershell
+tofu plan "-out=change.tfplan"
+tofu apply "change.tfplan"
+```
+
 ### How the existing cluster was brought under OpenTofu
 
 The cluster was first built by hand with the commands above. Instead of reinstalling, the existing
@@ -297,6 +305,10 @@ installs were imported with `import` blocks (a one-time `imports.tf`, deleted af
    and the same values. Comparing each release's history before and after showed no difference in
    the Kubernetes objects, so nothing restarted. The Argo CD Application was adopted, not recreated.
 3. `tofu plan` then reported **No changes**, and `imports.tf` was deleted.
+
+One step failed on the first try: the Gateway API command, because Windows' `cmd` kept the quotes
+around the kubeconfig path. The path now goes to `kubectl` in the `KUBECONFIG` environment
+variable, which needs no quoting on Windows or Linux, and a second `tofu apply` finished the rest.
 
 ## Monitoring (Prometheus, Grafana, Loki)
 
@@ -345,6 +357,18 @@ Then Argo CD adds the ServiceMonitor and the dashboard with the next sync.
 
 Together these use about 1 to 1.5 GB of memory. Prometheus keeps no volume, so its data starts fresh
 when its pod restarts. Loki keeps its logs on a 2 GB volume.
+
+Docker Desktop's virtual machine needs enough memory for all of this. With 4 GB, installing the
+stack made even Kubernetes' own parts fail their health checks; with 8 GB the whole cluster uses
+about 3.3 GB. The limit is set in `%UserProfile%\.wslconfig`:
+
+```ini
+[wsl2]
+memory=8GB
+processors=4
+```
+
+Then quit Docker Desktop, run `wsl --shutdown`, and start Docker Desktop again.
 
 ### Open Grafana
 
@@ -434,6 +458,7 @@ then to 5 (the most allowed) 30 seconds later. Once the test ended, CPU fell to 
 | Lint | ESLint on both apps (no warnings allowed), plus a production build of the frontend |
 | API tests | Starts **two** copies of the API against real PostgreSQL and Redis, then checks sign-in, permissions, invites, private chats and that a live message sent through one copy reaches a user on the other |
 | Compose | `docker-compose.yml` is valid |
+| OpenTofu | `infra/local/` is formatted (`tofu fmt`) and valid (`tofu validate`), with the providers checked against the lock file |
 | Deploy test | Creates a throwaway Kubernetes cluster (kind), installs Traefik and the Helm chart with the images built in the same run, and checks the frontend, the API and the live chat endpoint answer through the Gateway |
 | Images | Builds both Docker images and scans them with Trivy. The build fails on HIGH or CRITICAL issues that have a fix. All findings appear under the repo's **Security** tab |
 | Release | On `main` only, after the images are published: sets the image tags in `values-local.yaml` to the commit and pushes that change, which Argo CD deploys |
@@ -444,6 +469,9 @@ GitHub Container Registry as `ghcr.io/feliciavale/chatterbox-chat-api` and
 Dependabot (`.github/dependabot.yml`) opens weekly pull requests for minor and patch updates
 to packages, base images and actions, and each one goes through the same pipeline. Major
 versions (and new Node.js major versions) are upgraded by hand, because they need code changes.
+Merge these pull requests one at a time and let each run on `main` finish first: a new push to
+`main` cancels the run still going there. Each merge then ends with its own release, which Argo CD
+rolls out. Alpine 3.25 for the frontend image and Vue 3.5.48 were updated this way.
 
 Hardening in the images:
 
