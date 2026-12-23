@@ -6,11 +6,11 @@
 # by hand: the next release overwrites them.
 api:
   image:
-    tag: sha-607bd08
+    tag: sha-d2dbea9
     pullPolicy: IfNotPresent
 frontend:
   image:
-    tag: sha-607bd08
+    tag: sha-d2dbea9
     pullPolicy: IfNotPresent
 # The monitoring stack is installed on this cluster (see the README, "Monitoring")
 monitoring:
