@@ -344,6 +344,27 @@ The test passes when fewer than 1% of page loads fail, 95% of them answer within
 of chat connections are ready within 2 seconds. After it ends, the autoscaler waits 5 minutes
 before removing the extra copies.
 
+### Results on the local cluster
+
+A run on 23 December 2026 with the default settings (300 users, no messages), on Docker Desktop
+with 8 GB of memory and 4 CPUs:
+
+| Check | Result | Pass condition |
+|---|---|---|
+| Failed page loads | 0 of 47,866 | under 1% |
+| Page loads, 95% answered within | 50 ms | 500 ms |
+| Chat connections, 95% ready within | 91 ms | 2 s |
+| Failed chat connections | 0 of 1,650 | under 10 |
+
+About 123 requests a second reached the API while 300 users were connected. About a minute in,
+CPU went above 70% of what the API copies reserve, and the autoscaler went from 2 copies to 4,
+then to 5 (the most allowed) 30 seconds later. Once the test ended, CPU fell to 6%, and after its
+5-minute wait the autoscaler went back down one copy at a time: 4, 3, then 2.
+
+![The Chatter Box dashboard during the load test: API copies step from 2 to 4 and 5, then back down to 2, while CPU per copy peaks above the 70% line and live connections spread over the new copies](docs/screenshots/grafana-load-test.png)
+
+![Lower half of the dashboard: about 145 requests per second at the peak, all answered with status 200, a median response time of about 5 ms with p95 under 50 ms, and memory per copy staying under 64 MiB](docs/screenshots/grafana-api.png)
+
 ## CI pipeline (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on every push and pull request:
@@ -442,8 +463,8 @@ Appearance (Light, Dark, Match my device) and text size (Small, Default, Large, 
 
 ## Status and checklist
 
-This is a portfolio project. It runs locally with Docker Compose and is not published as a
-public website.
+This is a portfolio project. It runs locally, with Docker Compose or on a local Kubernetes
+cluster, and is not published as a public website.
 
 - [x] Favicon (`favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `site.webmanifest`)
 - [x] No "made with AI" tag anywhere in the app
@@ -462,5 +483,5 @@ terms pages, and a licence for the mascot illustration.
 - [x] Phase 2: GitHub Actions: lint, API tests, build, Trivy scan, push to GHCR, Dependabot
 - [x] Phase 3: Kubernetes (Docker Desktop, kind) + Helm chart + Gateway API (Traefik) + HPA, with a deploy test in CI
 - [x] Phase 4: GitOps with Argo CD: the pipeline commits the new image tags, Argo CD syncs the cluster with self-healing
-- [ ] Phase 5: Prometheus + Grafana + Loki, k6 WebSocket load test
+- [x] Phase 5: Monitoring with Prometheus, Grafana, Loki and Alloy, plus a k6 WebSocket load test that makes the autoscaler add API copies
 - [ ] Phase 6: Terraform / OpenTofu for cloud infra
