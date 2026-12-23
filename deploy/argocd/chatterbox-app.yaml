@@ -1,5 +1,6 @@
 # Tells Argo CD to keep the "chatterbox" namespace matching the Helm chart in this repository.
-# Apply once with:  kubectl apply -f deploy/argocd/chatterbox-app.yaml
+# OpenTofu applies it (infra/local/argocd.tf reads this file). Without OpenTofu:
+#   kubectl apply -f deploy/argocd/chatterbox-app.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

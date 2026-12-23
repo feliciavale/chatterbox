@@ -33,6 +33,7 @@ The screenshots use demo accounts. To take new ones, run the app and replace the
 | Sign-in | Google Identity Services (Google accounts only) |
 | Containers | Docker + Docker Compose |
 | Orchestration | Kubernetes (Docker Desktop), Helm, Traefik (Gateway API), Argo CD |
+| Infrastructure as code | OpenTofu |
 | Monitoring | Prometheus, Grafana, Loki, Alloy |
 | Load testing | k6 |
 
@@ -237,6 +238,65 @@ kubectl delete secret argocd-initial-admin-secret -n argocd
 ```
 
 Stop the port-forward with Ctrl+C when you are done. Argo CD keeps running and syncing without it.
+
+## Infrastructure as code (OpenTofu)
+
+Everything around the app is described in `infra/local/` and installed with
+[OpenTofu](https://opentofu.org), the open-source fork of Terraform. Argo CD then deploys the app
+itself from Git, so the work is split three ways:
+
+| Layer | Tool | Manages |
+|---|---|---|
+| Platform | OpenTofu (`infra/local/`) | Gateway API, Traefik, metrics-server, Argo CD, Prometheus and Grafana, Loki, Alloy, the `chatterbox` namespace and Secret, the Argo CD Application |
+| App | Argo CD | Chatter Box, from the Helm chart and `values-local.yaml` |
+| Build | GitHub Actions | Tests, images, scans, and the commit that tells Argo CD about a new version |
+
+| File | What it describes |
+|---|---|
+| `networking.tf` | Gateway API definitions, Traefik, metrics-server |
+| `monitoring.tf` | kube-prometheus-stack, Loki, Alloy (settings in `deploy/monitoring/`) |
+| `argocd.tf` | Argo CD, the app's namespace and Secret, and the Application (from `deploy/argocd/chatterbox-app.yaml`) |
+
+Chart versions are pinned in these files, and the settings are the same values files the manual
+steps above use, so both ways give the same cluster. The pipeline checks the formatting and
+validates the configuration on every push.
+
+Two choices worth knowing:
+
+- **The Secret is created once and never rewritten.** PostgreSQL keeps the password it was first set
+  up with, so OpenTofu ignores later changes to the Secret. On a new cluster it makes a random
+  database password and reads the Google Client ID from `.env`.
+- **The state file stays on this computer.** `terraform.tfstate` records what OpenTofu manages,
+  including the Secret's values, so `infra/local/.gitignore` keeps it out of Git.
+
+### Build the cluster with OpenTofu
+
+On a new Docker Desktop cluster (see [Set up the cluster](#set-up-the-cluster-once), step 1), with
+`GOOGLE_CLIENT_ID` in `.env`:
+
+```powershell
+winget install --exact --id=OpenTofu.Tofu   # once, then open a new terminal
+cd infra/local
+tofu init
+tofu plan       # shows what will be created
+tofu apply      # creates it, about 10 minutes the first time
+```
+
+Then follow the README from [Deploy with Argo CD](#deploy-with-argo-cd-gitops): Argo CD is already
+set up and starts deploying Chatter Box on its own. Later changes work the same way: edit a file,
+run `tofu plan` to see the difference, then `tofu apply`.
+
+### How the existing cluster was brought under OpenTofu
+
+The cluster was first built by hand with the commands above. Instead of reinstalling, the existing
+installs were imported with `import` blocks (a one-time `imports.tf`, deleted afterwards):
+
+1. `tofu plan` showed 8 imports. The 6 Helm releases also showed an update, because an import does not
+   record OpenTofu's own settings (the chart repository, the values file, wait and timeout).
+2. `tofu apply` imported everything and ran one `helm upgrade` per release with the same chart version
+   and the same values. Comparing each release's history before and after showed no difference in
+   the Kubernetes objects, so nothing restarted. The Argo CD Application was adopted, not recreated.
+3. `tofu plan` then reported **No changes**, and `imports.tf` was deleted.
 
 ## Monitoring (Prometheus, Grafana, Loki)
 
@@ -484,4 +544,4 @@ terms pages, and a licence for the mascot illustration.
 - [x] Phase 3: Kubernetes (Docker Desktop, kind) + Helm chart + Gateway API (Traefik) + HPA, with a deploy test in CI
 - [x] Phase 4: GitOps with Argo CD: the pipeline commits the new image tags, Argo CD syncs the cluster with self-healing
 - [x] Phase 5: Monitoring with Prometheus, Grafana, Loki and Alloy, plus a k6 WebSocket load test that makes the autoscaler add API copies
-- [ ] Phase 6: Terraform / OpenTofu for cloud infra
+- [x] Phase 6: Infrastructure as code with OpenTofu: the cluster's platform (Traefik, Argo CD, monitoring) imported and managed from `infra/local/`

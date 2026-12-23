@@ -1,0 +1,8 @@
+# OpenTofu working files. The state file holds the Secret's values, so it never goes to Git.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+# Saved plans (tofu plan -out=...)
+*.tfplan
+crash.log

@@ -96,6 +96,28 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
 
+  infra:
+    name: OpenTofu (format and validate)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/local
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.13.13
+          tofu_wrapper: false
+      - name: Check formatting
+        run: tofu fmt -check -recursive -diff
+      # No cluster here: providers are installed and the configuration is checked, nothing is planned
+      - name: Validate
+        run: |
+          tofu init -backend=false -input=false
+          tofu validate
+
   deploy-test:
     name: Deploy to a test Kubernetes cluster
     needs: [lint, test, compose]
@@ -194,7 +216,7 @@ jobs:
 
   images:
     name: Image (${{ matrix.app }})
-    needs: [lint, test, compose, deploy-test]
+    needs: [lint, test, compose, infra, deploy-test]
     runs-on: ubuntu-latest
     permissions:
       contents: read
