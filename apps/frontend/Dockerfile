@@ -9,7 +9,7 @@ RUN npm run build
 # nginx from Alpine's own package repository, with every package brought up to date.
 # The pipeline rebuilds this stage without its cache (no-cache-filters: runtime), so every
 # build gets the latest security fixes.
-FROM alpine:3.24 AS runtime
+FROM alpine:3.25 AS runtime
 RUN apk upgrade --no-cache && apk add --no-cache nginx
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist /usr/share/nginx/html
